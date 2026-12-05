@@ -270,10 +270,10 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
   height: 100vh; padding: 20px 24px; padding-top: max(20px, env(safe-area-inset-top)); }
 header { grid-column: 1 / -1; display: flex; align-items: flex-end; justify-content: space-between; }
 .clock { font-size: 64px; font-weight: 600; line-height: 1; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
-.date { font-size: 22px; color: var(--muted); margin-top: 6px; }
+.date { font-size: 22px; color: var(--muted); margin-top: 6px; white-space: nowrap; }
 .right { display: flex; flex-direction: column; align-items: flex-end; }
 .weather { display: flex; }
-.wday { width: 84px; text-align: center; padding: 6px 2px; border-radius: 12px; }
+.wday { width: 80px; text-align: center; padding: 6px 2px; border-radius: 12px; }
 .wday + .wday { margin-left: 4px; }
 .wday.today { background: var(--panel); }
 .wday .wd { font-size: 15px; color: var(--muted); font-weight: 600; }
@@ -281,18 +281,22 @@ header { grid-column: 1 / -1; display: flex; align-items: flex-end; justify-cont
 .wday .t { font-size: 18px; font-variant-numeric: tabular-nums; }
 .wday .t .lo { color: var(--muted); font-size: 15px; }
 .wday .p { font-size: 13px; color: #1e88e5; min-height: 16px; }
-.power { width: 270px; background: var(--panel); border-radius: 14px; padding: 10px 14px 8px; margin: 0 16px; align-self: flex-start; }
-.power .lbl { font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 1px; }
-.power .now { font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.15; }
-.power .now small { font-size: 15px; color: var(--muted); font-weight: 500; }
-.power .now.low { color: #2e7d32; } .power .now.high { color: #c62828; }
-.power .bars { display: flex; align-items: flex-end; height: 34px; margin: 6px 0 4px; }
-.power .bars i { flex: 1; margin-right: 1px; background: var(--line); border-radius: 2px 2px 0 0; min-height: 3px; }
-.power .bars i.past { opacity: 0.45; }
-.power .bars i.cur { background: var(--accent); }
-.power .bars i.cheap { background: #66bb6a; }
-.power .sub { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.legend { text-align: right; font-size: 16px; color: var(--muted); margin-top: 8px; }
+.below { display: flex; align-items: center; justify-content: flex-end; margin-top: 8px; }
+.power { background: var(--panel); border-radius: 14px; padding: 8px 14px; margin-left: 16px; white-space: nowrap; }
+.power .row1 { display: flex; align-items: baseline; }
+.power .lbl { font-size: 18px; color: var(--muted); margin-right: 8px; font-weight: 500; }
+.power .now { font-size: 36px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; color: var(--text); }
+.power .now.low { color: #1b5e20; } .power .now.high { color: #b71c1c; }
+.power .unit { font-size: 16px; color: var(--muted); margin-left: 6px; }
+.power .pct { font-size: 14px; font-weight: 600; color: #fff; border-radius: 12px; padding: 3px 9px; margin-left: 12px; align-self: center; font-variant-numeric: tabular-nums; }
+.power .pct.down { background: #1b7f3b; } .power .pct.up { background: #c62828; }
+.power .row2 { font-size: 14px; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
+.power .row2 span + span { margin-left: 10px; }
+.power .row2 b { font-weight: 700; }
+.power .hi, .power .hi b { color: #c62828; }
+.power .lo b, .power .lo .ar { color: #1b5e20; }
+.power .avg b { color: var(--text); }
+.legend { text-align: right; font-size: 16px; color: var(--muted); }
 .legend span { display: inline-block; margin-left: 14px; }
 .dot { display: inline-block; width: 12px; height: 12px; border-radius: 6px; margin-right: 6px; vertical-align: -1px; }
 .status { font-size: 13px; color: var(--muted); margin-top: 6px; }
@@ -329,7 +333,8 @@ button.add { background: var(--accent); color: #fff; border: 0; border-radius: 2
   header { flex-direction: column; align-items: flex-start; }
   .right { align-items: flex-start; margin-top: 12px; max-width: 100%; overflow-x: auto; }
   .wday { width: 64px; }
-  .power { margin: 12px 0 0; width: 100%; }
+  .below { justify-content: flex-start; }
+  .power { margin-left: 0; }
   .ev .time { width: 110px; }
 }
 </style>
@@ -341,10 +346,12 @@ button.add { background: var(--accent); color: #fff; border: 0; border-radius: 2
       <div class="clock" id="clock">--:--</div>
       <div class="date" id="date"></div>
     </div>
-    <div class="power" id="power" style="display:none"></div>
     <div class="right">
       <div class="weather" id="weather"></div>
-      <div class="legend" id="legend"></div>
+      <div class="below">
+        <div class="legend" id="legend"></div>
+        <div class="power" id="power" style="display:none"></div>
+      </div>
       <div class="status" id="status" style="text-align:right"></div>
     </div>
   </header>
@@ -463,33 +470,25 @@ button.add { background: var(--accent); color: #fff; border: 0; border-radius: 2
     $("weather").innerHTML = html;
   }
 
-  function ore(n) { return String(Math.round(n)); }
-  function hh(h) { return (h < 10 ? "0" : "") + h; }
+  function kr(n) { return n.toFixed(2).replace(".", ","); }
+  function span(h) { return (h < 10 ? "0" : "") + h + "-" + (h + 1 < 10 ? "0" : "") + ((h + 1) % 24 || 24); }
   function renderPower(p) {
     var el = $("power");
     if (!p || !p.today || !p.today.length) { el.style.display = "none"; return; }
-    var level = p.now === null ? "" : p.now <= p.avg * 0.9 ? " low" : p.now >= p.avg * 1.1 ? " high" : "";
-    // Skaler mellom dagens laveste og høyeste pris, så forskjellene synes.
-    var range = Math.max(p.max - p.min, 1);
-    var bars = "";
-    for (var i = 0; i < p.today.length; i++) {
-      var h = p.today[i];
-      var pct = Math.round(15 + ((h.ore - p.min) / range) * 85);
-      var cls = h.hour === p.currentHour ? "cur" : h.hour < p.currentHour ? "past" : "";
-      if (cls !== "cur" && p.cheapest && p.cheapest.date === p.today[0].date &&
-          h.hour >= p.cheapest.fromHour && h.hour < p.cheapest.fromHour + 3 && h.hour >= p.currentHour) cls = "cheap";
-      bars += '<i class="' + cls + '" style="height:' + pct + '%" title="' + hh(h.hour) + ": " + ore(h.ore) + ' øre"></i>';
+    var level = p.now === null ? "" : p.now <= p.avg * 0.95 ? " low" : p.now >= p.avg * 1.05 ? " high" : "";
+    var pct = "";
+    if (p.changePct !== null && p.changePct !== undefined) {
+      pct = '<span class="pct ' + (p.changePct <= 0 ? "down" : "up") + '" title="Mot samme time i går">' +
+        (p.changePct > 0 ? "+" : "") + String(p.changePct.toFixed(1)).replace(".", ",") + " %</span>";
     }
-    var cheap = "";
-    if (p.cheapest) {
-      var when = p.cheapest.date === p.today[0].date ? "" : "i morgen ";
-      cheap = "Billigst " + when + hh(p.cheapest.fromHour) + "–" + hh(p.cheapest.toHour) + ": " + ore(p.cheapest.avg) + " øre";
-    }
-    el.innerHTML = '<div class="lbl">Strøm nå · ' + esc(p.area === "NO1" ? "Oslo" : p.area) + "</div>" +
-      '<div class="now' + level + '">' + (p.now === null ? "–" : ore(p.now)) + " <small>øre/kWh</small></div>" +
-      '<div class="bars">' + bars + "</div>" +
-      '<div class="sub">' + esc(cheap) + "<br>I dag " + ore(p.min) + "–" + ore(p.max) + " øre" +
-      (p.vatIncluded ? ", inkl. mva" : "") + "</div>";
+    el.innerHTML =
+      '<div class="row1"><span class="lbl">Nå</span><span class="now' + level + '">' + (p.now === null ? "–" : kr(p.now)) + "</span>" +
+      '<span class="unit">kr/kWh</span>' + pct + "</div>" +
+      '<div class="row2">' +
+      '<span class="hi"><span class="ar">↑</span> <b>' + kr(p.max.kr) + " kr</b> kl " + span(p.max.hour) + "</span>" +
+      '<span class="lo"><span class="ar">↓</span> <b>' + kr(p.min.kr) + " kr</b> kl " + span(p.min.hour) + "</span>" +
+      '<span class="avg"><b>' + kr(p.avg) + " kr</b> snitt</span></div>";
+    el.title = "Spotpris " + (p.area === "NO1" ? "Oslo" : p.area) + (p.vatIncluded ? " inkl. mva" : "") + ", uten nettleie";
     el.style.display = "";
   }
 

@@ -159,14 +159,13 @@ describe("infoskjerm: strømpris", () => {
     const power = {
       area: "NO1",
       vatIncluded: true,
-      today: [{ date: "2026-09-29", hour: 12, ore: 150 }],
-      tomorrow: null,
-      now: 150,
+      today: [{ date: "2026-09-29", hour: 12, kr: 2.84 }],
+      now: 2.84,
       currentHour: 12,
-      min: 150,
-      max: 150,
-      avg: 150,
-      cheapest: null,
+      max: { kr: 2.84, hour: 12 },
+      min: { kr: 2.84, hour: 12 },
+      avg: 2.84,
+      changePct: -39.8,
     };
     expect((await displayData({ ...d, power: async () => power })).power).toEqual(power);
     const failing = await displayData({ ...d, power: async () => Promise.reject(new Error("nede")) });

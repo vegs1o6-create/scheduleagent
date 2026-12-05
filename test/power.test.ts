@@ -14,11 +14,11 @@ function day(date: string, nok: (h: number) => number): RawPrice[] {
 describe("strømpris", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("gjør kr/kWh om til øre inkl. 25 % mva", () => {
-    const hours = toHourly(day("2026-12-05", () => 2), TZ, 0.25);
+  it("gir kr/kWh inkl. 25 % mva, avrundet til hele øre", () => {
+    const hours = toHourly(day("2026-12-05", () => 2.27123), TZ, 0.25);
     expect(hours).toHaveLength(24);
-    expect(hours[0]).toEqual({ date: "2026-12-05", hour: 0, ore: 250 });
-    expect(toHourly(day("2026-12-05", () => 2), TZ, 0)[5]!.ore).toBe(200);
+    expect(hours[0]).toEqual({ date: "2026-12-05", hour: 0, kr: 2.84 });
+    expect(toHourly(day("2026-12-05", () => 2), TZ, 0)[5]!.kr).toBe(2);
   });
 
   it("slår sammen kvartersspriser til timer", () => {
@@ -26,29 +26,24 @@ describe("strømpris", () => {
       NOK_per_kWh: v,
       time_start: `2026-12-05T10:${String(i * 15).padStart(2, "0")}:00+01:00`,
     }));
-    expect(toHourly(quarters, TZ, 0)).toEqual([{ date: "2026-12-05", hour: 10, ore: 250 }]);
+    expect(toHourly(quarters, TZ, 0)).toEqual([{ date: "2026-12-05", hour: 10, kr: 2.5 }]);
   });
 
-  it("finner pris nå, min/maks/snitt og billigste 3 timer fremover", () => {
-    // Dyrest midt på dagen, billigst kl 02–05 (men den er passert kl 10)
-    const today = toHourly(day("2026-12-05", (h) => (h >= 2 && h < 5 ? 0.5 : h >= 20 ? 0.8 : 2)), TZ, 0);
+  it("finner pris nå, høyeste og laveste time, snitt og endring mot samme time i går", () => {
+    const today = toHourly(day("2026-12-05", (h) => (h === 16 ? 3.23 : h === 7 ? 2.7 : 2.84)), TZ, 0);
+    const yesterday = toHourly(day("2026-12-04", () => 4.72), TZ, 0);
     const now = new Date("2026-12-05T09:30:00Z"); // 10:30 i Oslo
-    const p = summarizePower("NO1", 0, today, null, now, TZ)!;
-    expect(p.now).toBe(200);
+    const p = summarizePower("NO1", 0, today, yesterday, now, TZ)!;
+    expect(p.now).toBe(2.84);
     expect(p.currentHour).toBe(10);
-    expect(p.min).toBe(50);
-    expect(p.max).toBe(200);
-    expect(p.cheapest).toEqual({ date: "2026-12-05", fromHour: 20, toHour: 23, avg: 80 });
+    expect(p.max).toEqual({ kr: 3.23, hour: 16 });
+    expect(p.min).toEqual({ kr: 2.7, hour: 7 });
+    expect(p.avg).toBe(2.85);
+    expect(p.changePct).toBe(-39.8);
+    expect(summarizePower("NO1", 0, today, null, now, TZ)!.changePct).toBeNull();
   });
 
-  it("billigste vindu kan ligge i morgen når prisene er publisert", () => {
-    const today = toHourly(day("2026-12-05", () => 2), TZ, 0);
-    const tomorrow = toHourly(day("2026-12-06", (h) => (h >= 1 && h < 4 ? 0.3 : 2)), TZ, 0);
-    const p = summarizePower("NO1", 0, today, tomorrow, new Date("2026-12-05T20:00:00Z"), TZ)!;
-    expect(p.cheapest).toEqual({ date: "2026-12-06", fromHour: 1, toHour: 4, avg: 30 });
-  });
-
-  it("henter fra hvakosterstrommen.no for NO1, og tåler at morgendagen ikke er publisert", async () => {
+  it("henter i dag og i går fra hvakosterstrommen.no for NO1, og tåler at i går mangler", async () => {
     const urls: string[] = [];
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const u = String(input);
@@ -59,10 +54,10 @@ describe("strømpris", () => {
     const p = await fetchPower("NO1", 0.25, new Date("2026-12-05T09:30:00Z"), TZ);
     expect(urls).toEqual([
       "https://www.hvakosterstrommen.no/api/v1/prices/2026/12-05_NO1.json",
-      "https://www.hvakosterstrommen.no/api/v1/prices/2026/12-06_NO1.json",
+      "https://www.hvakosterstrommen.no/api/v1/prices/2026/12-04_NO1.json",
     ]);
-    expect(p?.now).toBe(250);
-    expect(p?.tomorrow).toBeNull();
+    expect(p?.now).toBe(2.5);
+    expect(p?.changePct).toBeNull();
     expect(p?.vatIncluded).toBe(true);
   });
 

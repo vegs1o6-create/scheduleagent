@@ -282,10 +282,10 @@ Velger du varsel, gjelder disse tidene:
 
 - **Øverst:** værvarsel fra Yr for 7 dager: symbol, maks/min-temperatur og nedbør (vises fra 0,5 mm).
 - **Venstre:** klokke, dato og kalenderen de neste 14 dagene, gruppert per dag. «I dag» er uthevet, hendelser som er ferdige tones ned, og fargene er de samme som i Google Kalender (Sverre blå, Astrid rosa, Begge gul).
-- **Øverst:** klokke og dato, strømprisen nå og værvarselet fra Yr for 7 dager.
+- **Øverst:** klokke og dato, værvarselet fra Yr for 7 dager, og under været strømprisen nå.
   - **Strømprisen** er spotpris for Oslo (NO1), hentet fra hvakosterstrommen.no. Det er samme kilde som «Electricity Prices»-tjenesten hos allemannsdata.com.
-  - Den vises i øre/kWh inkl. mva, uten nettleie og påslag. Tallet blir grønt når prisen er lav og rødt når den er høy, sammenlignet med dagens snitt.
-  - Under tallet er det søyler for dagens timer: nåværende time er uthevet, og de billigste timene fremover er grønne. Nederst står dagens laveste og høyeste pris, og det billigste 3-timersvinduet fremover. Etter ca. kl. 13 regnes morgendagen også med.
+  - Prisen vises i kr/kWh inkl. mva, uten nettleie og påslag, slik: «Nå 2,84 kr/kWh» med et merke som viser endringen mot samme time i går (grønt når det er billigere, rødt når det er dyrere).
+  - Linjen under viser ↑ dagens høyeste time, ↓ dagens laveste time og dagens snitt.
   - Prisene caches i Cloudflare i en time. Infoskjermen fungerer som før hvis strømpris-tjenesten er nede.
 - **Høyre («Husk»):** notater som ikke hører hjemme i kalenderen. Legg til med **+ Notat** på skjermen eller `/notat tekst` i Telegram. Trykk på et notat på skjermen (eller bruk `/notater` i Telegram) for å fjerne det.
 - **Lekser og beskjeder fra ukeplanen:** Etter at du har trykket OK på en ukeplan (og svart på varselspørsmålet), spør botten «📌 Vil du legge noe av dette på infoskjermen?». Det gjelder lekser, beskjeder til hjemmet og annen info som ikke ble kalenderhendelser.
