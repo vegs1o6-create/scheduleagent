@@ -334,14 +334,26 @@ h2 { margin: 0 0 10px; font-size: 15px; text-transform: uppercase; letter-spacin
 .side .notes { flex: 1; }
 .signals { display: flex; margin-bottom: 16px; }
 .sig { flex: 1; height: 64px; border: 0; border-radius: 18px; cursor: pointer; -webkit-appearance: none;
-  -webkit-tap-highlight-color: transparent; box-shadow: 0 2px 6px rgba(0,0,0,0.15); transition: transform 0.1s, box-shadow 0.2s; }
+  -webkit-tap-highlight-color: transparent; transition: transform 0.1s, box-shadow 0.3s, opacity 0.3s, filter 0.3s;
+  box-shadow: inset 0 -3px 6px rgba(0,0,0,0.18), 0 2px 5px rgba(0,0,0,0.15); }
 .sig + .sig { margin-left: 12px; }
 .sig:active { transform: scale(0.97); }
-.sig.green { background: #2e9d4f; } .sig.yellow { background: #f5c02a; } .sig.red { background: #d93a3a; }
-.sig.on { box-shadow: 0 0 0 4px var(--bg), 0 0 0 8px var(--text); }
-.frame { position: fixed; top: 0; right: 0; bottom: 0; left: 0; border: 14px solid transparent; pointer-events: none;
-  transition: border-color 0.3s; z-index: 10; }
-.frame.green { border-color: #2e9d4f; } .frame.yellow { border-color: #f5c02a; } .frame.red { border-color: #d93a3a; }
+.sig.green { background: #2e9d4f; } .sig.yellow { background: #e9b520; } .sig.red { background: #d23b3b; }
+/* Når én lampe er tent, ser de andre slukket ut. */
+.signals.lit .sig { opacity: 0.35; filter: saturate(0.6); }
+.signals.lit .sig.on { opacity: 1; filter: none; }
+.sig.on.green { background: radial-gradient(ellipse at 50% 35%, #b9ffd0 0%, #4be37a 35%, #2fbf5a 100%);
+  box-shadow: 0 0 14px 4px rgba(60,220,110,0.75), 0 0 34px 10px rgba(60,220,110,0.35), inset 0 0 8px rgba(255,255,255,0.6); }
+.sig.on.yellow { background: radial-gradient(ellipse at 50% 35%, #fff6c2 0%, #ffd84a 35%, #f6c21c 100%);
+  box-shadow: 0 0 14px 4px rgba(255,210,60,0.8), 0 0 34px 10px rgba(255,210,60,0.4), inset 0 0 8px rgba(255,255,255,0.6); }
+.sig.on.red { background: radial-gradient(ellipse at 50% 35%, #ffc4c4 0%, #ff5252 35%, #e53535 100%);
+  box-shadow: 0 0 14px 4px rgba(255,70,70,0.75), 0 0 34px 10px rgba(255,70,70,0.35), inset 0 0 8px rgba(255,255,255,0.6); }
+/* Glødende kant rundt hele skjermen. Holder seg i margen, så innholdet ikke dekkes. */
+.frame { position: fixed; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; z-index: 10;
+  transition: box-shadow 0.4s; box-shadow: none; }
+.frame.green { box-shadow: inset 0 0 0 4px rgba(60,220,110,0.95), inset 0 0 18px 6px rgba(60,220,110,0.55); }
+.frame.yellow { box-shadow: inset 0 0 0 4px rgba(255,210,60,0.95), inset 0 0 18px 6px rgba(255,210,60,0.6); }
+.frame.red { box-shadow: inset 0 0 0 4px rgba(255,70,70,0.95), inset 0 0 18px 6px rgba(255,70,70,0.55); }
 .notes { display: flex; flex-direction: column; }
 .noteshead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
 .noteshead h2 { margin: 0; }
@@ -562,6 +574,7 @@ button.add { background: var(--accent); color: #fff; border: 0; border-radius: 2
   function renderSignal(color) {
     signal = color || null;
     $("frame").className = "frame" + (signal ? " " + signal : "");
+    $("signals").className = "signals" + (signal ? " lit" : "");
     var btns = $("signals").getElementsByTagName("button");
     for (var i = 0; i < btns.length; i++) {
       btns[i].className = "sig " + btns[i].getAttribute("data-color") + (btns[i].getAttribute("data-color") === signal ? " on" : "");
