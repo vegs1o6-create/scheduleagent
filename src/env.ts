@@ -44,6 +44,10 @@ export interface Env {
   /** Posisjonen for værvarselet fra Yr på infoskjermen (tom = ingen vær). */
   WEATHER_LAT?: string;
   WEATHER_LON?: string;
+  /** Prisområde for strømprisen på infoskjermen (NO1 = Oslo). Tom = ingen strømpris. */
+  POWER_AREA?: string;
+  /** Mva på strømprisen (0.25 = 25 %, 0 i Nord-Norge). */
+  POWER_VAT?: string;
 }
 
 /** Jobber som legges i køen. */

@@ -151,3 +151,31 @@ describe("infoskjerm: flere kalendere", () => {
     await expect(displayData({ ...d, listEvents, calendarIds: ["feil"] })).rejects.toThrow("403");
   });
 });
+
+describe("infoskjerm: strømpris", () => {
+  it("tar med strømprisen, og en feil i strømkallet stopper ikke resten", async () => {
+    const { d } = displayDeps();
+    expect((await displayData(d)).power).toBeNull();
+    const power = {
+      area: "NO1",
+      vatIncluded: true,
+      today: [{ date: "2026-09-29", hour: 12, ore: 150 }],
+      tomorrow: null,
+      now: 150,
+      currentHour: 12,
+      min: 150,
+      max: 150,
+      avg: 150,
+      cheapest: null,
+    };
+    expect((await displayData({ ...d, power: async () => power })).power).toEqual(power);
+    const failing = await displayData({ ...d, power: async () => Promise.reject(new Error("nede")) });
+    expect(failing.power).toBeNull();
+    expect(failing.days).toHaveLength(14);
+  });
+
+  it("siden har plass til strømprisen øverst", () => {
+    expect(DISPLAY_HTML).toContain('id="power"');
+    expect(DISPLAY_HTML).toContain("renderPower(data.power)");
+  });
+});

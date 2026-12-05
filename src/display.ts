@@ -6,6 +6,7 @@ import { addDays, formatDateNo, todayIn, zonedParts, zonedRfc3339 } from "./date
 import { timingSafeEqual } from "./webhook";
 import { log } from "./log";
 import type { WeatherDay } from "./weather";
+import type { PowerData } from "./power";
 
 /** Google Calendar sine faste farger for colorId 1–11. */
 export const GOOGLE_COLORS: Record<string, string> = {
@@ -50,6 +51,8 @@ export interface DisplayData {
   calendarErrors: number;
   /** Værvarsel fra Yr for de neste 7 dagene, eller null (ikke satt opp / feilet). */
   weather: WeatherDay[] | null;
+  /** Strømpris for i dag (og i morgen når den er publisert), eller null. */
+  power: PowerData | null;
 }
 
 /** Det infoskjermen trenger, samlet slik at testene kan bytte ut deler. */
@@ -62,6 +65,8 @@ export interface DisplayDeps {
   days: number;
   /** Henter værvarselet (null når posisjon ikke er satt eller kallet feiler). */
   weather?: () => Promise<WeatherDay[] | null>;
+  /** Henter strømprisen (null når prisområde ikke er satt eller kallet feiler). */
+  power?: () => Promise<PowerData | null>;
   now: () => Date;
 }
 
@@ -132,10 +137,11 @@ export async function displayData(deps: DisplayDeps): Promise<DisplayData> {
   const today = todayIn(now, config.timezone);
   const timeMin = zonedRfc3339(today, "00:00", config.timezone);
   const timeMax = zonedRfc3339(addDays(today, deps.days), "00:00", config.timezone);
-  const [results, notes, weather] = await Promise.all([
+  const [results, notes, weather, power] = await Promise.all([
     Promise.allSettled(deps.calendarIds.map((id) => deps.listEvents(id, timeMin, timeMax))),
     deps.store.getNotes(deps.now()),
     deps.weather ? deps.weather().catch(() => null) : Promise.resolve(null),
+    deps.power ? deps.power().catch(() => null) : Promise.resolve(null),
   ]);
   // Én kalender som feiler (f.eks. manglende tilgang) skal ikke ta ned hele skjermen.
   const lists: CalendarEvent[][] = [];
@@ -158,6 +164,7 @@ export async function displayData(deps: DisplayDeps): Promise<DisplayData> {
     notes,
     calendarErrors: results.length - lists.length,
     weather,
+    power,
   };
 }
 
@@ -274,6 +281,17 @@ header { grid-column: 1 / -1; display: flex; align-items: flex-end; justify-cont
 .wday .t { font-size: 18px; font-variant-numeric: tabular-nums; }
 .wday .t .lo { color: var(--muted); font-size: 15px; }
 .wday .p { font-size: 13px; color: #1e88e5; min-height: 16px; }
+.power { width: 270px; background: var(--panel); border-radius: 14px; padding: 10px 14px 8px; margin: 0 16px; align-self: flex-start; }
+.power .lbl { font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 1px; }
+.power .now { font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.power .now small { font-size: 15px; color: var(--muted); font-weight: 500; }
+.power .now.low { color: #2e7d32; } .power .now.high { color: #c62828; }
+.power .bars { display: flex; align-items: flex-end; height: 34px; margin: 6px 0 4px; }
+.power .bars i { flex: 1; margin-right: 1px; background: var(--line); border-radius: 2px 2px 0 0; min-height: 3px; }
+.power .bars i.past { opacity: 0.45; }
+.power .bars i.cur { background: var(--accent); }
+.power .bars i.cheap { background: #66bb6a; }
+.power .sub { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .legend { text-align: right; font-size: 16px; color: var(--muted); margin-top: 8px; }
 .legend span { display: inline-block; margin-left: 14px; }
 .dot { display: inline-block; width: 12px; height: 12px; border-radius: 6px; margin-right: 6px; vertical-align: -1px; }
@@ -311,6 +329,7 @@ button.add { background: var(--accent); color: #fff; border: 0; border-radius: 2
   header { flex-direction: column; align-items: flex-start; }
   .right { align-items: flex-start; margin-top: 12px; max-width: 100%; overflow-x: auto; }
   .wday { width: 64px; }
+  .power { margin: 12px 0 0; width: 100%; }
   .ev .time { width: 110px; }
 }
 </style>
@@ -322,6 +341,7 @@ button.add { background: var(--accent); color: #fff; border: 0; border-radius: 2
       <div class="clock" id="clock">--:--</div>
       <div class="date" id="date"></div>
     </div>
+    <div class="power" id="power" style="display:none"></div>
     <div class="right">
       <div class="weather" id="weather"></div>
       <div class="legend" id="legend"></div>
@@ -443,6 +463,36 @@ button.add { background: var(--accent); color: #fff; border: 0; border-radius: 2
     $("weather").innerHTML = html;
   }
 
+  function ore(n) { return String(Math.round(n)); }
+  function hh(h) { return (h < 10 ? "0" : "") + h; }
+  function renderPower(p) {
+    var el = $("power");
+    if (!p || !p.today || !p.today.length) { el.style.display = "none"; return; }
+    var level = p.now === null ? "" : p.now <= p.avg * 0.9 ? " low" : p.now >= p.avg * 1.1 ? " high" : "";
+    // Skaler mellom dagens laveste og høyeste pris, så forskjellene synes.
+    var range = Math.max(p.max - p.min, 1);
+    var bars = "";
+    for (var i = 0; i < p.today.length; i++) {
+      var h = p.today[i];
+      var pct = Math.round(15 + ((h.ore - p.min) / range) * 85);
+      var cls = h.hour === p.currentHour ? "cur" : h.hour < p.currentHour ? "past" : "";
+      if (cls !== "cur" && p.cheapest && p.cheapest.date === p.today[0].date &&
+          h.hour >= p.cheapest.fromHour && h.hour < p.cheapest.fromHour + 3 && h.hour >= p.currentHour) cls = "cheap";
+      bars += '<i class="' + cls + '" style="height:' + pct + '%" title="' + hh(h.hour) + ": " + ore(h.ore) + ' øre"></i>';
+    }
+    var cheap = "";
+    if (p.cheapest) {
+      var when = p.cheapest.date === p.today[0].date ? "" : "i morgen ";
+      cheap = "Billigst " + when + hh(p.cheapest.fromHour) + "–" + hh(p.cheapest.toHour) + ": " + ore(p.cheapest.avg) + " øre";
+    }
+    el.innerHTML = '<div class="lbl">Strøm nå · ' + esc(p.area === "NO1" ? "Oslo" : p.area) + "</div>" +
+      '<div class="now' + level + '">' + (p.now === null ? "–" : ore(p.now)) + " <small>øre/kWh</small></div>" +
+      '<div class="bars">' + bars + "</div>" +
+      '<div class="sub">' + esc(cheap) + "<br>I dag " + ore(p.min) + "–" + ore(p.max) + " øre" +
+      (p.vatIncluded ? ", inkl. mva" : "") + "</div>";
+    el.style.display = "";
+  }
+
   function renderNotes(notes) {
     var html = "";
     if (!notes.length) html = '<div class="empty">Ingen notater.</div>';
@@ -465,6 +515,7 @@ button.add { background: var(--accent); color: #fff; border: 0; border-radius: 2
       renderCalendar(data);
       renderNotes(data.notes);
       renderWeather(data.weather, data.today);
+      renderPower(data.power);
       updateStatus();
     }).catch(function (err) {
       var el = $("status");

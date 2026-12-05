@@ -12,6 +12,7 @@ import { handleWebhook } from "./webhook";
 import { handleSetup } from "./setup";
 import { handleDisplay, type DisplayDeps } from "./display";
 import { fetchWeather } from "./weather";
+import { fetchPower, parseArea } from "./power";
 import { processUpdate } from "./router";
 import { handleSundayReminder } from "./handlers/cron";
 import { handleDriveFile, pollDrive } from "./handlers/drive";
@@ -67,6 +68,9 @@ export function buildDisplayDeps(env: Env): DisplayDeps {
     .map((s) => s.trim())
     .filter(Boolean);
   const days = Number(env.DISPLAY_DAYS);
+  const powerArea = parseArea(env.POWER_AREA);
+  const vat = Number(env.POWER_VAT ?? "0.25");
+  const powerVat = Number.isFinite(vat) && vat >= 0 && vat < 1 ? vat : 0.25;
   return {
     config,
     store: new Store(env.STATE),
@@ -77,6 +81,7 @@ export function buildDisplayDeps(env: Env): DisplayDeps {
       env.WEATHER_LAT?.trim() && env.WEATHER_LON?.trim()
         ? () => fetchWeather(env.WEATHER_LAT!.trim(), env.WEATHER_LON!.trim(), new Date(), config.timezone, 7)
         : undefined,
+    power: powerArea ? () => fetchPower(powerArea, powerVat, new Date(), config.timezone) : undefined,
     now: () => new Date(),
   };
 }
