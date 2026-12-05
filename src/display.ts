@@ -1,7 +1,7 @@
 import type { CalendarEvent } from "./calendar";
 import type { Config, Env } from "./env";
 import type { Note, Store } from "./store";
-import { MAX_NOTE_LENGTH } from "./store";
+import { MAX_NOTE_LENGTH, SIGNALS, type Signal } from "./store";
 import { addDays, formatDateNo, todayIn, zonedParts, zonedRfc3339 } from "./dates";
 import { timingSafeEqual } from "./webhook";
 import { log } from "./log";
@@ -53,6 +53,8 @@ export interface DisplayData {
   weather: WeatherDay[] | null;
   /** Strømpris for i dag (og i morgen når den er publisert), eller null. */
   power: PowerData | null;
+  /** Fargen på kanten rundt skjermen (valgt med knappene), eller null. */
+  signal: Signal | null;
 }
 
 /** Det infoskjermen trenger, samlet slik at testene kan bytte ut deler. */
@@ -137,11 +139,12 @@ export async function displayData(deps: DisplayDeps): Promise<DisplayData> {
   const today = todayIn(now, config.timezone);
   const timeMin = zonedRfc3339(today, "00:00", config.timezone);
   const timeMax = zonedRfc3339(addDays(today, deps.days), "00:00", config.timezone);
-  const [results, notes, weather, power] = await Promise.all([
+  const [results, notes, weather, power, signal] = await Promise.all([
     Promise.allSettled(deps.calendarIds.map((id) => deps.listEvents(id, timeMin, timeMax))),
     deps.store.getNotes(deps.now()),
     deps.weather ? deps.weather().catch(() => null) : Promise.resolve(null),
     deps.power ? deps.power().catch(() => null) : Promise.resolve(null),
+    deps.store.getSignal(),
   ]);
   // Én kalender som feiler (f.eks. manglende tilgang) skal ikke ta ned hele skjermen.
   const lists: CalendarEvent[][] = [];
@@ -165,6 +168,7 @@ export async function displayData(deps: DisplayDeps): Promise<DisplayData> {
     calendarErrors: results.length - lists.length,
     weather,
     power,
+    signal,
   };
 }
 
@@ -181,6 +185,7 @@ function json(body: unknown, status = 200): Response {
  *   GET  /skjerm/data?key=…         – kalender og notater som JSON
  *   POST /skjerm/notater?key=…      – {"text": "…"} legger til et notat
  *   POST /skjerm/notater/slett?key=… – {"id": "…"} fjerner et notat
+ *   POST /skjerm/signal?key=…       – {"color": "green"|"yellow"|"red"|""} setter/fjerner fargekanten
  * Alt er beskyttet med DISPLAY_KEY.
  */
 export async function handleDisplay(request: Request, env: Env, deps: DisplayDeps): Promise<Response> {
@@ -224,6 +229,14 @@ export async function handleDisplay(request: Request, env: Env, deps: DisplayDep
     const note = await deps.store.addNote(text, "skjerm", deps.now());
     log("note_added", { id: note.id, source: "skjerm" });
     return json({ note, notes: await deps.store.getNotes(deps.now()) });
+  }
+  if (request.method === "POST" && path === "/skjerm/signal") {
+    const body = (await request.json().catch(() => null)) as { color?: unknown } | null;
+    const color = body?.color === "" || body?.color === null ? null : body?.color;
+    if (color !== null && !SIGNALS.includes(color as Signal)) return json({ error: "Ugyldig farge" }, 400);
+    await deps.store.setSignal(color as Signal | null);
+    log("signal_set", { color });
+    return json({ signal: color });
   }
   if (request.method === "POST" && path === "/skjerm/notater/slett") {
     const body = (await request.json().catch(() => null)) as { id?: unknown } | null;
@@ -317,6 +330,18 @@ h2 { margin: 0 0 10px; font-size: 15px; text-transform: uppercase; letter-spacin
 .ev .loc { display: block; font-size: 15px; color: var(--muted); }
 .ev.past { opacity: 0.4; }
 .empty { color: var(--muted); font-size: 17px; padding: 2px 0; }
+.side { display: flex; flex-direction: column; min-height: 0; }
+.side .notes { flex: 1; }
+.signals { display: flex; margin-bottom: 16px; }
+.sig { flex: 1; height: 64px; border: 0; border-radius: 18px; cursor: pointer; -webkit-appearance: none;
+  -webkit-tap-highlight-color: transparent; box-shadow: 0 2px 6px rgba(0,0,0,0.15); transition: transform 0.1s, box-shadow 0.2s; }
+.sig + .sig { margin-left: 12px; }
+.sig:active { transform: scale(0.97); }
+.sig.green { background: #2e9d4f; } .sig.yellow { background: #f5c02a; } .sig.red { background: #d93a3a; }
+.sig.on { box-shadow: 0 0 0 4px var(--bg), 0 0 0 8px var(--text); }
+.frame { position: fixed; top: 0; right: 0; bottom: 0; left: 0; border: 14px solid transparent; pointer-events: none;
+  transition: border-color 0.3s; z-index: 10; }
+.frame.green { border-color: #2e9d4f; } .frame.yellow { border-color: #f5c02a; } .frame.red { border-color: #d93a3a; }
 .notes { display: flex; flex-direction: column; }
 .noteshead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
 .noteshead h2 { margin: 0; }
@@ -336,6 +361,7 @@ button.add { background: var(--accent); color: #fff; border: 0; border-radius: 2
   .below { justify-content: flex-start; }
   .power { margin-left: 0; }
   .ev .time { width: 110px; }
+  .sig { height: 52px; }
 }
 </style>
 </head>
@@ -356,12 +382,20 @@ button.add { background: var(--accent); color: #fff; border: 0; border-radius: 2
     </div>
   </header>
   <section class="panel" id="calendar"><div class="empty">Laster kalenderen …</div></section>
-  <section class="panel notes">
-    <div class="noteshead"><h2>Husk</h2><button class="add" id="add">+ Notat</button></div>
-    <div id="notes"></div>
-    <div class="hint">Trykk på et notat for å fjerne det. Fra Telegram: /notat tekst</div>
-  </section>
+  <div class="side">
+    <div class="signals" id="signals">
+      <button class="sig green" data-color="green" aria-label="Grønn"></button>
+      <button class="sig yellow" data-color="yellow" aria-label="Gul"></button>
+      <button class="sig red" data-color="red" aria-label="Rød"></button>
+    </div>
+    <section class="panel notes">
+      <div class="noteshead"><h2>Husk</h2><button class="add" id="add">+ Notat</button></div>
+      <div id="notes"></div>
+      <div class="hint">Trykk på et notat for å fjerne det. Fra Telegram: /notat tekst</div>
+    </section>
+  </div>
 </div>
+<div class="frame" id="frame"></div>
 <script>
 (function () {
   var KEY = new URLSearchParams(location.search).get("key") || "";
@@ -515,6 +549,7 @@ button.add { background: var(--accent); color: #fff; border: 0; border-radius: 2
       renderNotes(data.notes);
       renderWeather(data.weather, data.today);
       renderPower(data.power);
+      renderSignal(data.signal);
       updateStatus();
     }).catch(function (err) {
       var el = $("status");
@@ -522,6 +557,27 @@ button.add { background: var(--accent); color: #fff; border: 0; border-radius: 2
       el.textContent = "Feil: " + err.message;
     });
   }
+
+  var signal = null;
+  function renderSignal(color) {
+    signal = color || null;
+    $("frame").className = "frame" + (signal ? " " + signal : "");
+    var btns = $("signals").getElementsByTagName("button");
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].className = "sig " + btns[i].getAttribute("data-color") + (btns[i].getAttribute("data-color") === signal ? " on" : "");
+    }
+  }
+  $("signals").addEventListener("click", function (e) {
+    var color = e.target && e.target.getAttribute ? e.target.getAttribute("data-color") : null;
+    if (!color) return;
+    var next = color === signal ? "" : color; // trykk på aktiv knapp igjen = av
+    var before = signal;
+    renderSignal(next);
+    api("/skjerm/signal", { color: next }).catch(function (err) {
+      renderSignal(before);
+      alert("Kunne ikke lagre: " + err.message);
+    });
+  });
 
   $("add").addEventListener("click", function () {
     var text = window.prompt("Nytt notat:");

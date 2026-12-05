@@ -66,6 +66,9 @@ export interface NotePicker {
   messageId?: number;
 }
 
+export type Signal = "green" | "yellow" | "red";
+export const SIGNALS: Signal[] = ["green", "yellow", "red"];
+
 export const MAX_NOTES = 50;
 export const MAX_NOTE_LENGTH = 500;
 
@@ -204,6 +207,15 @@ export class Store {
     const byId = new Map(updated.map((e) => [e.eventId, e]));
     const h = (await this.getHistory()).map((group) => group.map((e) => byId.get(e.eventId) ?? e));
     await this.putJson("history", h);
+  }
+
+  /** Fargen på kanten rundt infoskjermen ("green", "yellow", "red"), eller null. */
+  async getSignal(): Promise<Signal | null> {
+    const v = await this.kv.get("signal");
+    return v === "green" || v === "yellow" || v === "red" ? v : null;
+  }
+  async setSignal(signal: Signal | null): Promise<void> {
+    await this.kv.put("signal", signal ?? "");
   }
 
   /** Notatene på infoskjermen, eldste først. Utløpte notater tas ikke med. */

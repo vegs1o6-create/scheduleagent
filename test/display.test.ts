@@ -178,3 +178,36 @@ describe("infoskjerm: strømpris", () => {
     expect(DISPLAY_HTML).toContain("renderPower(data.power)");
   });
 });
+
+describe("infoskjerm: fargeknapper og kant", () => {
+  it("knappene setter og fjerner fargen, og den følger med i dataene til alle skjermer", async () => {
+    const { d } = displayDeps();
+    const data = async () =>
+      (await (await handleDisplay(req("/skjerm/data?key=hemmelig"), env, d)).json()) as { signal: string | null };
+    expect((await data()).signal).toBeNull();
+
+    const set = await handleDisplay(req("/skjerm/signal?key=hemmelig", { color: "red" }), env, d);
+    expect(await set.json()).toEqual({ signal: "red" });
+    expect((await data()).signal).toBe("red");
+
+    await handleDisplay(req("/skjerm/signal?key=hemmelig", { color: "green" }), env, d);
+    expect((await data()).signal).toBe("green");
+
+    await handleDisplay(req("/skjerm/signal?key=hemmelig", { color: "" }), env, d);
+    expect((await data()).signal).toBeNull();
+  });
+
+  it("avviser ukjente farger og krever nøkkel", async () => {
+    const { d } = displayDeps();
+    expect((await handleDisplay(req("/skjerm/signal?key=hemmelig", { color: "blue" }), env, d)).status).toBe(400);
+    expect((await handleDisplay(req("/skjerm/signal?key=feil", { color: "red" }), env, d)).status).toBe(401);
+  });
+
+  it("siden har tre knapper over Husk og en kant rundt hele skjermen", () => {
+    const i = DISPLAY_HTML.indexOf('id="signals"');
+    expect(i).toBeGreaterThan(0);
+    expect(i).toBeLessThan(DISPLAY_HTML.indexOf("<h2>Husk</h2>"));
+    for (const c of ["green", "yellow", "red"]) expect(DISPLAY_HTML).toContain(`data-color="${c}"`);
+    expect(DISPLAY_HTML).toContain('<div class="frame" id="frame"></div>');
+  });
+});
