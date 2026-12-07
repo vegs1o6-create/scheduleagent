@@ -48,6 +48,8 @@ export interface Env {
   POWER_AREA?: string;
   /** Mva på strømprisen (0.25 = 25 %, 0 i Nord-Norge). */
   POWER_VAT?: string;
+  /** Holdeplass for busstidene på infoskjermen (NSR-ID, f.eks. NSR:StopPlace:6214 = Trasop skole). Tom = ingen buss. */
+  BUS_STOP_ID?: string;
 }
 
 /** Jobber som legges i køen. */

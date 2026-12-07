@@ -74,3 +74,6 @@ WEATHER_LON = "10.8390"
 # NO1 = Oslo/Øst-Norge. Tom = ingen strømpris. Vises inkl. mva (POWER_VAT), uten nettleie.
 POWER_AREA = "NO1"
 POWER_VAT = "0.25"
+# Busstider (sanntid fra Entur, samme data som Ruter-appen) nederst til høyre på infoskjermen.
+# NSR-ID for holdeplassen: NSR:StopPlace:6214 = Trasop skole. Tom = ingen busstider.
+BUS_STOP_ID = "NSR:StopPlace:6214"

@@ -211,3 +211,36 @@ describe("infoskjerm: fargeknapper og kant", () => {
     expect(DISPLAY_HTML).toContain('<div class="frame" id="frame"></div>');
   });
 });
+
+describe("infoskjerm: busstider og oppsett", () => {
+  it("tar med busstidene, og en feil i busskallet stopper ikke resten", async () => {
+    const { d } = displayDeps();
+    expect((await displayData(d)).bus).toBeNull();
+    const bus = {
+      stopId: "NSR:StopPlace:6214",
+      stopName: "Trasop skole",
+      departures: [
+        { line: "58", mode: "bus", destination: "Bøler T", quayId: "q", aimed: "2026-09-29T10:00:00Z", expected: "2026-09-29T10:03:00Z", realtime: true, cancelled: false },
+      ],
+    };
+    expect((await displayData({ ...d, bus: async () => bus })).bus).toEqual(bus);
+    const failing = await displayData({ ...d, bus: async () => Promise.reject(new Error("nede")) });
+    expect(failing.bus).toBeNull();
+    expect(failing.days).toHaveLength(14);
+  });
+
+  it("knappene ligger i toppen mellom klokke og vær, og Husk og buss deler høyre side", () => {
+    const html = DISPLAY_HTML;
+    const clock = html.indexOf('id="clock"');
+    const signals = html.indexOf('id="signals"');
+    const weather = html.indexOf('id="weather"');
+    expect(clock).toBeGreaterThan(0);
+    expect(signals).toBeGreaterThan(clock);
+    expect(weather).toBeGreaterThan(signals);
+    const notes = html.indexOf('id="notes"');
+    const bus = html.indexOf('id="bus"');
+    expect(notes).toBeGreaterThan(weather);
+    expect(bus).toBeGreaterThan(notes);
+    expect(html).toContain("renderBus()");
+  });
+});

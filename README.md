@@ -77,6 +77,7 @@ Alt arbeid mot modellen skjer i køen. PDF-analyse kan ta lenger enn de 30 sekun
 | `WEATHER_LAT`, `WEATHER_LON` | Oppsal, Oslo | Posisjonen for værvarselet fra Yr på infoskjermen. Tom = ingen vær |
 | `POWER_AREA` | `NO1` (Oslo) | Prisområde for strømprisen på infoskjermen (`NO1`–`NO5`). Tom = ingen strømpris |
 | `POWER_VAT` | `0.25` | Mva på strømprisen (sett `0` for Nord-Norge, NO4) |
+| `BUS_STOP_ID` | `NSR:StopPlace:6214` (Trasop skole) | Holdeplassen for busstidene på infoskjermen (NSR-ID fra Entur). Tom = ingen busstider |
 
 Fargekoder i Google Calendar: 1 lavendel, 2 salvie, 3 drue, **4 flamingo (rosa)**, **5 banan (gul)**, 6 mandarin, 7 påfugl, 8 grafitt, **9 blåbær (blå)**, 10 basilikum, 11 tomat.
 
@@ -287,7 +288,14 @@ Velger du varsel, gjelder disse tidene:
   - Prisen vises i kr/kWh inkl. mva, uten nettleie og påslag, slik: «Nå 2,84 kr/kWh» med et merke som viser endringen mot samme time i går (grønt når det er billigere, rødt når det er dyrere).
   - Linjen under viser ↑ dagens høyeste time, ↓ dagens laveste time og dagens snitt.
   - Prisene caches i Cloudflare i en time. Infoskjermen fungerer som før hvis strømpris-tjenesten er nede.
-- **Fargeknapper:** Over «Husk» er det tre knapper, grønn, gul og rød. Trykker du på en av dem, lyser den som en tent lampe (de andre dempes), og hele skjermen får en glødende kant i samme farge. Gløden holder seg i margen, så den ikke dekker innholdet. Trykker du på samme knapp igjen, forsvinner kanten. Fargen lagres i Cloudflare (KV-nøkkel `signal`), så den vises på alle skjermer som har siden åpen (innen to minutter) og overlever at siden lastes på nytt.
+- **Fargeknapper:** Mellom klokka og været er det tre små knapper, grønn, gul og rød. Trykker du på en av dem, lyser den som en tent lampe (de andre dempes), og hele skjermen får en glødende kant i samme farge. Gløden holder seg i margen, så den ikke dekker innholdet. Trykker du på samme knapp igjen, forsvinner kanten. Fargen lagres i Cloudflare (KV-nøkkel `signal`), så den vises på alle skjermer som har siden åpen (innen to minutter) og overlever at siden lastes på nytt.
+- **Busstider:** Nederst til høyre ligger de neste avgangene fra holdeplassen (Trasop skole), hentet i sanntid fra Entur (samme data som Ruter-appen).
+  - Hver rad viser linjenummer, destinasjon og tid. Under 15 minutter vises «3 min» (og «nå» når bussen går), ellers klokkeslett. En grønn prikk betyr sanntidsdata.
+  - Er bussen forsinket, står det «plan 10:31» under tiden i rødt. Innstilte avganger er gjennomstreket og viser «Innstilt».
+  - Begge retninger vises sammen, sortert etter avgangstid. Antall rader tilpasses skjermhøyden (4, 5 eller 7).
+  - Skjermen oppdateres hvert 2. minutt, og minuttene telles ned fortløpende.
+  - Vil du bytte holdeplass: finn NSR-ID-en via `https://api.entur.io/geocoder/v1/autocomplete?text=<navn>` og legg den i `BUS_STOP_ID`.
+- **Oppsett:** På en høy skjerm (portrett) går klokke og lys på første rad og været over hele bredden. På en bred skjerm ligger lysene mellom klokka og været. Høyre side er delt i to: notater øverst og busstider nederst.
 - **Høyre («Husk»):** notater som ikke hører hjemme i kalenderen. Legg til med **+ Notat** på skjermen eller `/notat tekst` i Telegram. Trykk på et notat på skjermen (eller bruk `/notater` i Telegram) for å fjerne det.
 - **Lekser og beskjeder fra ukeplanen:** Etter at du har trykket OK på en ukeplan (og svart på varselspørsmålet), spør botten «📌 Vil du legge noe av dette på infoskjermen?». Det gjelder lekser, beskjeder til hjemmet og annen info som ikke ble kalenderhendelser.
   - Du krysser av for det du vil ha med, og trykker **Legg på skjermen**. Det finnes også **Velg alle** og **Ingen**.

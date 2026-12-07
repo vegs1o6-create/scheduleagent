@@ -7,6 +7,7 @@ import { timingSafeEqual } from "./webhook";
 import { log } from "./log";
 import type { WeatherDay } from "./weather";
 import type { PowerData } from "./power";
+import type { BusData } from "./bus";
 
 /** Google Calendar sine faste farger for colorId 1–11. */
 export const GOOGLE_COLORS: Record<string, string> = {
@@ -55,6 +56,8 @@ export interface DisplayData {
   power: PowerData | null;
   /** Fargen på kanten rundt skjermen (valgt med knappene), eller null. */
   signal: Signal | null;
+  /** Neste avganger fra holdeplassen (Entur), eller null. */
+  bus: BusData | null;
 }
 
 /** Det infoskjermen trenger, samlet slik at testene kan bytte ut deler. */
@@ -69,6 +72,8 @@ export interface DisplayDeps {
   weather?: () => Promise<WeatherDay[] | null>;
   /** Henter strømprisen (null når prisområde ikke er satt eller kallet feiler). */
   power?: () => Promise<PowerData | null>;
+  /** Henter neste avganger (null når holdeplass ikke er satt eller kallet feiler). */
+  bus?: () => Promise<BusData | null>;
   now: () => Date;
 }
 
@@ -139,12 +144,13 @@ export async function displayData(deps: DisplayDeps): Promise<DisplayData> {
   const today = todayIn(now, config.timezone);
   const timeMin = zonedRfc3339(today, "00:00", config.timezone);
   const timeMax = zonedRfc3339(addDays(today, deps.days), "00:00", config.timezone);
-  const [results, notes, weather, power, signal] = await Promise.all([
+  const [results, notes, weather, power, signal, bus] = await Promise.all([
     Promise.allSettled(deps.calendarIds.map((id) => deps.listEvents(id, timeMin, timeMax))),
     deps.store.getNotes(deps.now()),
     deps.weather ? deps.weather().catch(() => null) : Promise.resolve(null),
     deps.power ? deps.power().catch(() => null) : Promise.resolve(null),
     deps.store.getSignal(),
+    deps.bus ? deps.bus().catch(() => null) : Promise.resolve(null),
   ]);
   // Én kalender som feiler (f.eks. manglende tilgang) skal ikke ta ned hele skjermen.
   const lists: CalendarEvent[][] = [];
@@ -169,6 +175,7 @@ export async function displayData(deps: DisplayDeps): Promise<DisplayData> {
     weather,
     power,
     signal,
+    bus,
   };
 }
 
@@ -309,7 +316,7 @@ header { grid-column: 1 / -1; display: flex; align-items: flex-end; justify-cont
 .power .hi, .power .hi b { color: #c62828; }
 .power .lo b, .power .lo .ar { color: #1b5e20; }
 .power .avg b { color: var(--text); }
-.legend { text-align: right; font-size: 16px; color: var(--muted); }
+.legend { text-align: right; font-size: 16px; color: var(--muted); white-space: nowrap; }
 .legend span { display: inline-block; margin-left: 14px; }
 .dot { display: inline-block; width: 12px; height: 12px; border-radius: 6px; margin-right: 6px; vertical-align: -1px; }
 .status { font-size: 13px; color: var(--muted); margin-top: 6px; }
@@ -331,12 +338,26 @@ h2 { margin: 0 0 10px; font-size: 15px; text-transform: uppercase; letter-spacin
 .ev.past { opacity: 0.4; }
 .empty { color: var(--muted); font-size: 17px; padding: 2px 0; }
 .side { display: flex; flex-direction: column; min-height: 0; }
-.side .notes { flex: 1; }
-.signals { display: flex; margin-bottom: 16px; }
-.sig { flex: 1; height: 64px; border: 0; border-radius: 18px; cursor: pointer; -webkit-appearance: none;
+.side .notes { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+.side .bus { flex: 0 0 auto; margin-top: 16px; padding: 14px 18px 8px; }
+.bus .bushead { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+.bus .bushead h2 { margin: 0; }
+.bus .busstop { font-size: 13px; color: var(--muted); }
+.dep { display: flex; align-items: center; padding: 6px 0; font-size: 20px; border-top: 1px solid var(--line); }
+.dep:first-of-type { border-top: 0; }
+.dep .line { flex: none; min-width: 44px; text-align: center; background: #e4002b; color: #fff; font-weight: 700;
+  font-size: 18px; border-radius: 8px; padding: 2px 6px; margin-right: 12px; }
+.dep .dest { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dep .when { flex: none; margin-left: 10px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.dep .when small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
+.dep .when .late { color: #c62828; }
+.dep.cancelled .dest, .dep.cancelled .when { text-decoration: line-through; opacity: 0.5; }
+.dep .live { display: inline-block; width: 8px; height: 8px; border-radius: 4px; background: #2e9d4f; margin-right: 6px; }
+.signals { display: flex; align-self: center; margin: 0 20px; }
+.sig { width: 76px; height: 40px; border: 0; border-radius: 14px; cursor: pointer; -webkit-appearance: none;
   -webkit-tap-highlight-color: transparent; transition: transform 0.1s, box-shadow 0.3s, opacity 0.3s, filter 0.3s;
   box-shadow: inset 0 -3px 6px rgba(0,0,0,0.18), 0 2px 5px rgba(0,0,0,0.15); }
-.sig + .sig { margin-left: 12px; }
+.sig + .sig { margin-left: 10px; }
 .sig:active { transform: scale(0.97); }
 .sig.green { background: #2e9d4f; } .sig.yellow { background: #e9b520; } .sig.red { background: #d23b3b; }
 /* Når én lampe er tent, ser de andre slukket ut. */
@@ -363,6 +384,17 @@ button.add { background: var(--accent); color: #fff; border: 0; border-radius: 2
   margin-bottom: 10px; font-size: 21px; line-height: 1.35; white-space: pre-wrap; word-wrap: break-word; cursor: pointer; }
 .note small { display: block; font-size: 13px; color: var(--muted); margin-top: 4px; }
 .hint { font-size: 14px; color: var(--muted); margin-top: auto; padding-top: 10px; }
+/* Høy/smal skjerm (portrett): toppen brytes over to rader, og været fyller bredden. */
+@media (orientation: portrait) and (min-width: 761px) {
+  .wrap { grid-template-columns: 5fr 4fr; }
+  header { flex-wrap: wrap; align-items: center; }
+  .signals { margin: 0; }
+  .right { width: 100%; align-items: stretch; margin-top: 10px; }
+  .weather { justify-content: space-between; }
+  .wday { width: auto; flex: 1; }
+  .below { justify-content: space-between; }
+  .dep { font-size: 18px; }
+}
 @media (max-width: 760px) {
   .wrap { grid-template-columns: 1fr; grid-template-rows: auto auto auto; height: auto; padding: 16px; }
   .clock { font-size: 44px; }
@@ -373,16 +405,23 @@ button.add { background: var(--accent); color: #fff; border: 0; border-radius: 2
   .below { justify-content: flex-start; }
   .power { margin-left: 0; }
   .ev .time { width: 110px; }
-  .sig { height: 52px; }
+  .sig { width: 64px; height: 36px; }
+  .signals { margin: 12px 0 0; }
+  .side .notes { flex: none; }
 }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <div>
+    <div class="clockbox">
       <div class="clock" id="clock">--:--</div>
       <div class="date" id="date"></div>
+    </div>
+    <div class="signals" id="signals">
+      <button class="sig green" data-color="green" aria-label="Grønn"></button>
+      <button class="sig yellow" data-color="yellow" aria-label="Gul"></button>
+      <button class="sig red" data-color="red" aria-label="Rød"></button>
     </div>
     <div class="right">
       <div class="weather" id="weather"></div>
@@ -395,16 +434,12 @@ button.add { background: var(--accent); color: #fff; border: 0; border-radius: 2
   </header>
   <section class="panel" id="calendar"><div class="empty">Laster kalenderen …</div></section>
   <div class="side">
-    <div class="signals" id="signals">
-      <button class="sig green" data-color="green" aria-label="Grønn"></button>
-      <button class="sig yellow" data-color="yellow" aria-label="Gul"></button>
-      <button class="sig red" data-color="red" aria-label="Rød"></button>
-    </div>
     <section class="panel notes">
       <div class="noteshead"><h2>Husk</h2><button class="add" id="add">+ Notat</button></div>
       <div id="notes"></div>
       <div class="hint">Trykk på et notat for å fjerne det. Fra Telegram: /notat tekst</div>
     </section>
+    <section class="panel bus" id="bus" style="display:none"></section>
   </div>
 </div>
 <div class="frame" id="frame"></div>
@@ -412,6 +447,7 @@ button.add { background: var(--accent); color: #fff; border: 0; border-radius: 2
 (function () {
   var KEY = new URLSearchParams(location.search).get("key") || "";
   var REFRESH_MS = 2 * 60 * 1000;
+  function busRows() { var h = window.innerHeight || 800; return h >= 1000 ? 7 : h >= 780 ? 5 : 4; }
   var RELOAD_MS = 6 * 60 * 60 * 1000;
   var WEEKDAYS = ["søndag", "mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag"];
   var MONTHS = ["januar", "februar", "mars", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "desember"];
@@ -442,6 +478,7 @@ button.add { background: var(--accent); color: #fff; border: 0; border-radius: 2
     var w = WEEKDAYS[d.getDay()];
     $("date").textContent = w.charAt(0).toUpperCase() + w.slice(1) + " " + d.getDate() + ". " + MONTHS[d.getMonth()];
     updateStatus();
+    renderBus();
   }
 
   function updateStatus() {
@@ -538,6 +575,38 @@ button.add { background: var(--accent); color: #fff; border: 0; border-radius: 2
     el.style.display = "";
   }
 
+  var busData = null;
+  function hhmm(iso) { var d = new Date(iso); return pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+  function renderBus() {
+    var el = $("bus");
+    var b = busData;
+    if (!b) { el.style.display = "none"; return; }
+    var now = Date.now();
+    var rows = "";
+    var shown = 0;
+    for (var i = 0; i < b.departures.length && shown < busRows(); i++) {
+      var d = b.departures[i];
+      var exp = new Date(d.expected).getTime();
+      if (exp < now - 30000) continue;
+      shown++;
+      var mins = Math.floor((exp - now) / 60000);
+      var delay = Math.round((exp - new Date(d.aimed).getTime()) / 60000);
+      var when, sub = "";
+      if (d.cancelled) { when = "Innstilt"; }
+      else {
+        when = mins < 1 ? "nå" : mins <= 15 ? mins + " min" : hhmm(d.expected);
+        if (delay >= 2) sub = '<small class="late">plan ' + hhmm(d.aimed) + "</small>";
+        else if (mins <= 15 && mins >= 1) sub = "<small>" + hhmm(d.expected) + "</small>";
+      }
+      rows += '<div class="dep' + (d.cancelled ? " cancelled" : "") + '"><span class="line">' + esc(d.line) + "</span>" +
+        '<span class="dest">' + (d.realtime && !d.cancelled ? '<i class="live" title="Sanntid"></i>' : "") + esc(d.destination) + "</span>" +
+        '<span class="when">' + esc(when) + sub + "</span></div>";
+    }
+    if (!rows) rows = '<div class="empty">Ingen avganger de neste timene.</div>';
+    el.innerHTML = '<div class="bushead"><h2>Buss</h2><span class="busstop">' + esc(b.stopName) + "</span></div>" + rows;
+    el.style.display = "";
+  }
+
   function renderNotes(notes) {
     var html = "";
     if (!notes.length) html = '<div class="empty">Ingen notater.</div>';
@@ -562,6 +631,8 @@ button.add { background: var(--accent); color: #fff; border: 0; border-radius: 2
       renderWeather(data.weather, data.today);
       renderPower(data.power);
       renderSignal(data.signal);
+      busData = data.bus;
+      renderBus();
       updateStatus();
     }).catch(function (err) {
       var el = $("status");
@@ -616,6 +687,7 @@ button.add { background: var(--accent); color: #fff; border: 0; border-radius: 2
     if (document.visibilityState === "visible") { wake(); refresh(); }
   });
 
+  window.addEventListener("resize", function () { renderBus(); });
   tick();
   setInterval(tick, 10 * 1000);
   refresh();
