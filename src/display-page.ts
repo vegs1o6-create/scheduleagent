@@ -28,7 +28,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
   -webkit-text-size-adjust: 100%; -webkit-user-select: none; user-select: none; }
 button { font-family: inherit; }
-.wrap { display: flex; height: 100vh; padding: 1rem; }
+.wrap { display: flex; height: 100vh; padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); }
 
 /* ---------- Venstre: bilde, klokke, vær, strøm ---------- */
 .left { position: relative; flex: 0 0 27%; min-width: 0; border-radius: 1.2rem; overflow: hidden; color: #fff;
@@ -158,7 +158,7 @@ button.add { background: var(--accent); color: #fff; border: 0; border-radius: 1
 @media (orientation: portrait), (max-width: 900px) {
   html { font-size: 16px; }
   html, body { height: auto; overflow: auto; }
-  .wrap { display: block; height: auto; padding: 0.8rem; }
+  .wrap { display: block; height: auto; padding: max(0.8rem, env(safe-area-inset-top)) 0.8rem 0.8rem; }
   .left { min-height: 34rem; margin-bottom: 1rem; }
   .right { display: block; margin-left: 0; }
   .panel { margin-bottom: 1rem; }
@@ -299,6 +299,16 @@ export const DISPLAY_HTML = `<!doctype html>
     var next = isDark() ? "light" : "dark";
     try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
     applyTheme(next);
+  });
+
+  // Trykk på klokka: fullskjerm av/på (skjuler Safari-menyene der nettleseren støtter det).
+  $("clock").addEventListener("click", function () {
+    try {
+      var el = document.documentElement;
+      var inFs = document.fullscreenElement || document.webkitFullscreenElement;
+      if (inFs) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
+      else { (el.requestFullscreen || el.webkitRequestFullscreen).call(el); }
+    } catch (e) {}
   });
 
   // ---------- Klokke ----------

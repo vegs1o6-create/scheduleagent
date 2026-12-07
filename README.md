@@ -430,3 +430,11 @@ Går du over CPU-grensen en sjelden gang, avbryter Cloudflare kallet, og botten 
 - **Drive:** Filer oppdages innen ~5 minutter.
 - **Word:** Bare `.docx`. Gamle `.doc`-filer må lagres som `.docx` eller PDF først. Tekstbokser og figurer med tekst i Word leses ikke alltid. Ser oppsummeringen tom ut, send filen som PDF.
 - **Filstørrelse:** Telegram lar boter laste ned filer på maks 20 MB.
+
+### iPad: skjul statuslinja
+
+En nettside kan ikke selv skjule iPadens statuslinje (klokke/batteri). Slik får du det rent:
+1. Safari → Del → **Legg til på Hjem-skjerm**, og start skjermen fra ikonet (ingen adresselinje).
+2. Trykk på **klokka** på skjermen for fullskjerm (virker der Safari støtter det).
+3. For et fast veggoppsett: slå på **Veiledet tilgang** (Innstillinger → Tilgjengelighet) eller bruk en kiosk-app.
+På PC: F11 eller nettleseren i `--kiosk`-modus.

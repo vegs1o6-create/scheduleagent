@@ -335,3 +335,11 @@ describe("infoskjerm: ukevisning, Loggboka og utseende", () => {
     expect(jpg.length).toBeLessThan(600_000);
   });
 });
+
+describe("iPad-visning", () => {
+  it("har safe-area-padding og fullskjerm på klokka", async () => {
+    const { DISPLAY_HTML } = await import("../src/display-page");
+    expect(DISPLAY_HTML).toContain("env(safe-area-inset-top)");
+    expect(DISPLAY_HTML).toContain("webkitRequestFullscreen");
+  });
+});
