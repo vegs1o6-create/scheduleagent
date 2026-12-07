@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import worker, { CRON_DRIVE_POLL, CRON_SUNDAY, processJob } from "../src/index";
+import worker, { processJob } from "../src/index";
+import { CRON_DRIVE_POLL, CRON_SUNDAY } from "../src/schedule";
 import { handleDriveFile, pollDrive } from "../src/handlers/drive";
 import type { DriveFile } from "../src/drive";
 import type { Env } from "../src/env";

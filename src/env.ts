@@ -39,8 +39,10 @@ export interface Env {
   DRIVE_FOLDER_ID?: string;
   /** Kalendere som vises på infoskjermen (kommaseparert). Tom = GOOGLE_CALENDAR_ID. */
   DISPLAY_CALENDAR_IDS?: string;
-  /** Hvor mange dager frem infoskjermen viser (standard 14). */
-  DISPLAY_DAYS?: string;
+  /** "week" (standard): uka fra mandag til søndag. "rolling": 7 dager fra i dag. */
+  DISPLAY_WEEK?: string;
+  /** Kalender-ID for Loggboka (felles kalender for to personer). Vises i egen farge og i fargeforklaringen. */
+  LOGBOOK_CALENDAR_ID?: string;
   /** Posisjonen for værvarselet fra Yr på infoskjermen (tom = ingen vær). */
   WEATHER_LAT?: string;
   WEATHER_LON?: string;

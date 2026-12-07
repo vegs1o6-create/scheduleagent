@@ -5,7 +5,7 @@ En Telegram-bot som håndterer familiens kalender og påminnelser. Den tar imot 
 - **Fritekst:** «Sverre har fotball torsdag kl 17» havner rett i kalenderen, og du får en kvittering med lenke. Rettelser som «nei, kl. 09» oppdaterer siste oppføring.
 - **Ukeplan:** Du sender PDF, Word (.docx) eller bilde i Telegram, **eller legger filen i en Google Drive-mappe** (der fungerer også Google Docs). Du får en oppsummering med knappene **[OK] [Rett] [Avbryt]**, og ingenting skrives før du trykker OK.
 - **Kommandoer:** `/uke`, `/neste`, `/angre`, `/notat`, `/notater` og `/hjelp`.
-- **Infoskjerm:** `/skjerm` er en side for en iPad på veggen, med kalenderen til venstre og et notatfelt («Husk») til høyre. Se [Infoskjerm på iPad](#infoskjerm-på-ipad).
+- **Infoskjerm:** `/skjerm` er en side for en veggskjerm eller iPad, med fyrbilde, klokke, vær og strømpris til venstre og ukekalender, notater og busstider til høyre. Se [Infoskjerm](#infoskjerm-på-ipad).
 - **Søndag kl. 18:** Botten minner deg på ukeplanen hvis ingen er behandlet siden mandag.
 
 ## Arkitektur
@@ -46,7 +46,8 @@ Alt arbeid mot modellen skjer i køen. PDF-analyse kan ta lenger enn de 30 sekun
 | `src/calendar.ts` | Google Calendar-klient |
 | `src/drive.ts`, `src/handlers/drive.ts` | Overvåking av Drive-mappen |
 | `src/store.ts` | KV-nøkler og tilstand |
-| `src/display.ts` | Infoskjermen (`/skjerm`): HTML-siden, kalenderdata og notater |
+| `src/display.ts`, `src/display-page.ts` | Infoskjermen (`/skjerm`): kalenderdata og notater, og HTML-siden |
+| `public/skjerm/bakgrunn.jpg` | Bakgrunnsbildet (fyret), servert som statisk fil |
 | `test/` | Tester og eksempler på ukeplaner og fritekst |
 
 ## Konfigurasjon
@@ -73,7 +74,8 @@ Alt arbeid mot modellen skjer i køen. PDF-analyse kan ta lenger enn de 30 sekun
 | `LOW_CONFIDENCE` | `0.7` | Punkter under denne grensen markeres med ⚠️ |
 | `DRIVE_FOLDER_ID` | tom (av) | Google Drive-mappen som overvåkes for nye ukeplaner |
 | `DISPLAY_CALENDAR_IDS` | tom (= `GOOGLE_CALENDAR_ID`) | Kalendere som vises på infoskjermen, kommaseparert |
-| `DISPLAY_DAYS` | `14` | Hvor mange dager frem infoskjermen viser |
+| `DISPLAY_WEEK` | `week` | `week` = uka fra mandag til søndag (som en veggkalender), `rolling` = 7 dager fra i dag |
+| `LOGBOOK_CALENDAR_ID` | den andre kalenderen | Loggboka, felles kalender for Thea og meg: vises i egen farge (lilla) og i fargeforklaringen |
 | `WEATHER_LAT`, `WEATHER_LON` | Oppsal, Oslo | Posisjonen for værvarselet fra Yr på infoskjermen. Tom = ingen vær |
 | `POWER_AREA` | `NO1` (Oslo) | Prisområde for strømprisen på infoskjermen (`NO1`–`NO5`). Tom = ingen strømpris |
 | `POWER_VAT` | `0.25` | Mva på strømprisen (sett `0` for Nord-Norge, NO4) |
@@ -279,31 +281,58 @@ Velger du varsel, gjelder disse tidene:
 
 ## Infoskjerm på iPad
 
-`https://familiebot.<ditt-subdomene>.workers.dev/skjerm?key=<DISPLAY_KEY>` viser:
+`https://familiebot.<ditt-subdomene>.workers.dev/skjerm?key=<DISPLAY_KEY>` er laget for en bred veggskjerm (16:9) og skalerer med skjermstørrelsen, så oppsettet er likt på 1280×720 og 1920×1080. På en høy/smal skjerm stables alt under hverandre i stedet.
 
-- **Øverst:** værvarsel fra Yr for 7 dager: symbol, maks/min-temperatur og nedbør (vises fra 0,5 mm).
-- **Venstre:** klokke, dato og kalenderen de neste 14 dagene, gruppert per dag. «I dag» er uthevet, hendelser som er ferdige tones ned, og fargene er de samme som i Google Kalender (Sverre blå, Astrid rosa, Begge gul).
-- **Øverst:** klokke og dato, værvarselet fra Yr for 7 dager, og under været strømprisen nå.
-  - **Strømprisen** er spotpris for Oslo (NO1), hentet fra hvakosterstrommen.no. Det er samme kilde som «Electricity Prices»-tjenesten hos allemannsdata.com.
-  - Prisen vises i kr/kWh inkl. mva, uten nettleie og påslag, slik: «Nå 2,84 kr/kWh» med et merke som viser endringen mot samme time i går (grønt når det er billigere, rødt når det er dyrere).
-  - Linjen under viser ↑ dagens høyeste time, ↓ dagens laveste time og dagens snitt.
-  - Prisene caches i Cloudflare i en time. Infoskjermen fungerer som før hvis strømpris-tjenesten er nede.
-- **Fargeknapper:** Mellom klokka og været er det tre små knapper, grønn, gul og rød. Trykker du på en av dem, lyser den som en tent lampe (de andre dempes), og hele skjermen får en glødende kant i samme farge. Gløden holder seg i margen, så den ikke dekker innholdet. Trykker du på samme knapp igjen, forsvinner kanten. Fargen lagres i Cloudflare (KV-nøkkel `signal`), så den vises på alle skjermer som har siden åpen (innen to minutter) og overlever at siden lastes på nytt.
-- **Busstider:** Nederst til høyre ligger de neste avgangene fra holdeplassen (Trasop skole), hentet i sanntid fra Entur (samme data som Ruter-appen).
-  - Hver rad viser linjenummer, destinasjon og tid. Under 15 minutter vises «3 min» (og «nå» når bussen går), ellers klokkeslett. En grønn prikk betyr sanntidsdata.
-  - Er bussen forsinket, står det «plan 10:31» under tiden i rødt. Innstilte avganger er gjennomstreket og viser «Innstilt».
-  - Begge retninger vises sammen, sortert etter avgangstid. Antall rader tilpasses skjermhøyden (4, 5 eller 7).
-  - Skjermen oppdateres hvert 2. minutt, og minuttene telles ned fortløpende.
-  - Vil du bytte holdeplass: finn NSR-ID-en via `https://api.entur.io/geocoder/v1/autocomplete?text=<navn>` og legg den i `BUS_STOP_ID`.
-- **Oppsett:** På en høy skjerm (portrett) går klokke og lys på første rad og været over hele bredden. På en bred skjerm ligger lysene mellom klokka og været. Høyre side er delt i to: notater øverst og busstider nederst.
-- **Høyre («Husk»):** notater som ikke hører hjemme i kalenderen. Legg til med **+ Notat** på skjermen eller `/notat tekst` i Telegram. Trykk på et notat på skjermen (eller bruk `/notater` i Telegram) for å fjerne det.
+**Venstre kolonne** (over fyrbildet `public/skjerm/bakgrunn.jpg`):
+- **Klokke og dato**, øverst.
+- **Lysknappene** (grønn, gul, rød) og en **lys/mørk-knapp**.
+- **Været** fra Yr for 7 dager: symbol, maks/min og nedbør (fra 0,5 mm).
+- **Strømprisen nå** (se under).
+
+**Høyre side:**
+- **Ukekalender** øverst: syv kolonner, mandag–søndag, med ukenummer og fargeforklaring. I dag er markert med en farget sirkel, og dager som er over er toned ned. Heldagshendelser vises som fargede blokker, og hendelser med klokkeslett som farget tekst. Hendelser som er ferdige i dag tones ned.
+- **Husk** (notater) nede til venstre og **Buss** nede til høyre.
+
+### Lys og mørk modus
+
+Knappen ved lysknappene bytter mellom lys og mørk modus. Den viser symbolet for modusen du bytter *til* (sol i mørk modus, måne i lys modus). Valget lagres i nettleseren på den enheten og huskes neste gang. Har du ikke valgt noe, følger skjermen innstillingen til enheten.
+
+### Kalendere og farger
+
+- **Sverre** og **Astrid** har fargene fra Google Kalender (blå og rosa). «Begge» finnes ikke lenger i fargeforklaringen.
+- **Loggboka** (`LOGBOOK_CALENDAR_ID`) er den felles kalenderen for Thea og meg. Alt i den vises i lilla, uansett farge i Google Kalender, og den står i fargeforklaringen.
+- Boten skriver bare til familiekalenderen (`GOOGLE_CALENDAR_ID`). Loggboka bare leses.
+- Hendelser som allerede er lagret med «Begge:» i tittelen beholder gul farge, men uten forklaring.
+
+### Strømpris
+
+- **Strømprisen** er spotpris for Oslo (NO1), hentet fra hvakosterstrommen.no. Det er samme kilde som «Electricity Prices»-tjenesten hos allemannsdata.com.
+- Prisen vises i kr/kWh inkl. mva, uten nettleie og påslag, slik: «Nå 2,84 kr/kWh» med et merke som viser endringen mot samme time i går (grønt når det er billigere, rødt når det er dyrere).
+- Linjen under viser ↑ dagens høyeste time, ↓ dagens laveste time og dagens snitt.
+- Prisene caches i Cloudflare i en time. Infoskjermen fungerer som før hvis strømpris-tjenesten er nede.
+
+### Fargeknapper (lys)
+
+Over fyrbildet er det tre små knapper, grønn, gul og rød. Trykker du på en av dem, lyser den som en tent lampe (de andre dempes), og hele skjermen får en glødende kant i samme farge. Gløden holder seg i margen, så den ikke dekker innholdet. Trykker du på samme knapp igjen, forsvinner kanten. Fargen lagres i Cloudflare (KV-nøkkel `signal`), så den vises på alle skjermer som har siden åpen (innen to minutter) og overlever at siden lastes på nytt.
+
+### Busstider
+
+- De neste avgangene fra holdeplassen (Trasop skole), hentet i sanntid fra Entur (samme data som Ruter-appen).
+- Hver rad viser linjenummer, destinasjon og tid. Under 15 minutter vises «3 min» (og «nå» når bussen går), ellers klokkeslett. En grønn prikk betyr sanntidsdata.
+- Er bussen forsinket, står det «plan 10:31» under tiden i rødt. Innstilte avganger er gjennomstreket og viser «Innstilt».
+- Begge retninger vises sammen, sortert etter avgangstid. Antall rader tilpasses høyden på panelet.
+- Vil du bytte holdeplass: finn NSR-ID-en via `https://api.entur.io/geocoder/v1/autocomplete?text=<navn>` og legg den i `BUS_STOP_ID`.
+
+### Notater (Husk)
+
+- Notater som ikke hører hjemme i kalenderen. Legg til med **+ Notat** på skjermen eller `/notat tekst` i Telegram. Trykk på et notat på skjermen (eller bruk `/notater` i Telegram) for å fjerne det.
 - **Lekser og beskjeder fra ukeplanen:** Etter at du har trykket OK på en ukeplan (og svart på varselspørsmålet), spør botten «📌 Vil du legge noe av dette på infoskjermen?». Det gjelder lekser, beskjeder til hjemmet og annen info som ikke ble kalenderhendelser.
   - Du krysser av for det du vil ha med, og trykker **Legg på skjermen**. Det finnes også **Velg alle** og **Ingen**.
   - Notater fra en ukeplan forsvinner av seg selv når uka er over. Har punktet en egen dato, forsvinner det dagen etter.
   - Kommer samme ukeplan på nytt, foreslås ikke det som allerede ligger på skjermen.
   - Fritekst som bare er info, f.eks. «Astrid skal ikke ha med godteri på bursdagen», gir et ja/nei-spørsmål om å legge den på skjermen.
 
-Siden henter nye data hvert 2. minutt, laster seg selv på nytt ved midnatt, og følger lys/mørk modus på iPaden. Mister den kontakten, står det «Ikke oppdatert på X min» øverst til høyre. Den er skrevet for å virke også på eldre iPader (iOS 12+).
+Siden henter nye data hvert 2. minutt og laster seg selv på nytt ved midnatt. Mister den kontakten, står det «Ikke oppdatert på X min» øverst til høyre. Den er skrevet for å virke også på eldre iPader (iOS 12+).
 
 ### Oppsett
 
@@ -320,7 +349,8 @@ Siden henter nye data hvert 2. minutt, laster seg selv på nytt ved midnatt, og 
    - Valgfritt: **Tilgjengelighet → Guidet tilgang** låser iPaden til denne appen. Start med trippelklikk på Hjem-/toppknappen.
    - Valgfritt: **Skjerm og lysstyrke → Automatisk** (lys/mørk) gir mørk skjerm om kvelden.
 5. **Vær:** sett `WEATHER_LAT` og `WEATHER_LON` i `wrangler.toml` til der dere bor (høyreklikk på huset i Google Maps, så kopierer du koordinatene). Satt til Oppsal i Oslo.
-6. Flere kalendere (f.eks. en delt jobbkalender): sett `DISPLAY_CALENDAR_IDS = "familie-id,annen-id"` i `wrangler.toml`. Google-kontoen fra steg 3 må ha tilgang til dem.
+6. Flere kalendere: sett `DISPLAY_CALENDAR_IDS = "familie-id,annen-id"` i `wrangler.toml`, og `LOGBOOK_CALENDAR_ID` til Loggboka. Google-kontoen fra steg 3 må ha tilgang til dem.
+7. **Bakgrunnsbilde:** bytt ut `public/skjerm/bakgrunn.jpg` (helst stående, ca. 1200 px bred, under 300 KB) og deploy. Bildet serveres av Cloudflare som statisk fil, uten å kjøre koden.
 
 Siden bruker rundt 720 kall til Google Kalender i døgnet (ett hvert 2. minutt), godt innenfor gratisgrensene. Værdata hentes fra [MET Norway](https://api.met.no/) (samme data som Yr, gratis) og caches i Cloudflare i 30 minutter. Feiler værkallet, vises kalenderen som vanlig uten vær. Notater skrives til KV bare når du legger til eller fjerner et.
 

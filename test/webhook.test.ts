@@ -158,3 +158,13 @@ describe("toleranse for mellomrom i secrets", () => {
     expect(missing).not.toContain("123:abc");
   });
 });
+
+describe("Worker-hovedfilen", () => {
+  it("eksporterer bare funksjoner og Worker-objektet (Cloudflare avviser andre verdier)", async () => {
+    const mod = (await import("../src/index")) as Record<string, unknown>;
+    for (const [name, value] of Object.entries(mod)) {
+      if (name === "default") continue;
+      expect(typeof value, `export «${name}» må være en funksjon`).toBe("function");
+    }
+  });
+});

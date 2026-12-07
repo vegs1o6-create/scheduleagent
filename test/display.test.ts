@@ -90,7 +90,7 @@ describe("infoskjerm: HTTP", () => {
     expect(data.today).toBe("2026-09-29");
     expect(data.days).toHaveLength(14);
     expect(data.days[0]!.events[0]!.title).toBe("Sverre: Fotball");
-    expect(data.legend.map((l) => l.name)).toEqual(["Sverre", "Astrid", "Begge"]);
+    expect(data.legend.map((l) => l.name)).toEqual(["Sverre", "Astrid"]);
     expect(data.notes.map((n) => n.text)).toEqual(["Kjøp melk"]);
     expect(data.weather).toBeNull();
 
@@ -203,10 +203,11 @@ describe("infoskjerm: fargeknapper og kant", () => {
     expect((await handleDisplay(req("/skjerm/signal?key=feil", { color: "red" }), env, d)).status).toBe(401);
   });
 
-  it("siden har tre knapper over Husk og en kant rundt hele skjermen", () => {
+  it("siden har tre lysknapper i venstre kolonne og en kant rundt hele skjermen", () => {
     const i = DISPLAY_HTML.indexOf('id="signals"');
     expect(i).toBeGreaterThan(0);
     expect(i).toBeLessThan(DISPLAY_HTML.indexOf("<h2>Husk</h2>"));
+    expect(i).toBeGreaterThan(DISPLAY_HTML.indexOf('id="clock"'));
     for (const c of ["green", "yellow", "red"]) expect(DISPLAY_HTML).toContain(`data-color="${c}"`);
     expect(DISPLAY_HTML).toContain('<div class="frame" id="frame"></div>');
   });
@@ -229,18 +230,108 @@ describe("infoskjerm: busstider og oppsett", () => {
     expect(failing.days).toHaveLength(14);
   });
 
-  it("knappene ligger i toppen mellom klokke og vær, og Husk og buss deler høyre side", () => {
+  it("høyre side har notater og buss side om side under kalenderen", () => {
     const html = DISPLAY_HTML;
-    const clock = html.indexOf('id="clock"');
-    const signals = html.indexOf('id="signals"');
-    const weather = html.indexOf('id="weather"');
-    expect(clock).toBeGreaterThan(0);
-    expect(signals).toBeGreaterThan(clock);
-    expect(weather).toBeGreaterThan(signals);
+    const week = html.indexOf('id="week"');
     const notes = html.indexOf('id="notes"');
     const bus = html.indexOf('id="bus"');
-    expect(notes).toBeGreaterThan(weather);
+    expect(week).toBeGreaterThan(0);
+    expect(notes).toBeGreaterThan(week);
     expect(bus).toBeGreaterThan(notes);
     expect(html).toContain("renderBus()");
+  });
+});
+
+describe("infoskjerm: ukevisning, Loggboka og utseende", () => {
+  // NOW = tirsdag 29.9.2026 kl. 12 i Oslo -> uke 40 går fra mandag 28.9. til søndag 4.10.
+  const ev = (summary: string, start: CalendarEvent["start"], end: CalendarEvent["end"], colorId?: string): CalendarEvent => ({
+    id: summary, htmlLink: "#", summary, start, end, ...(colorId ? { colorId } : {}),
+  });
+
+  it("ukemodus starter på mandag og viser 7 dager med ukenummer", async () => {
+    const { d } = displayDeps();
+    const data = await displayData({ ...d, days: 7, weekMode: "week" });
+    expect(data.days.map((x) => x.date)).toEqual([
+      "2026-09-28", "2026-09-29", "2026-09-30", "2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04",
+    ]);
+    expect(data.weekNumber).toBe(40);
+    expect(data.days[1]!.relative).toBe("I dag");
+    expect(data.days[2]!.relative).toBe("I morgen");
+    const rolling = await displayData({ ...d, days: 7, weekMode: "rolling" });
+    expect(rolling.days[0]!.date).toBe("2026-09-29");
+  });
+
+  it("ukemodus ber om hendelser fra mandag, og hendelser tidligere i uka vises på riktig dag", async () => {
+    let range: string[] = [];
+    const { d } = displayDeps([
+      ev("Sverre: Gym", { date: "2026-09-28" }, { date: "2026-09-29" }, "9"),
+      ev("Astrid: Tur", { dateTime: "2026-10-01T07:00:00Z" }, { dateTime: "2026-10-01T09:00:00Z" }, "4"),
+    ]);
+    const data = await displayData({
+      ...d,
+      days: 7,
+      weekMode: "week",
+      listEvents: async (_id, min, max) => {
+        range = [min, max];
+        return [
+          ev("Sverre: Gym", { date: "2026-09-28" }, { date: "2026-09-29" }, "9"),
+          ev("Astrid: Tur", { dateTime: "2026-10-01T07:00:00Z" }, { dateTime: "2026-10-01T09:00:00Z" }, "4"),
+        ];
+      },
+    });
+    expect(range).toEqual(["2026-09-28T00:00:00+02:00", "2026-10-05T00:00:00+02:00"]);
+    expect(data.days[0]!.events.map((e) => e.title)).toEqual(["Sverre: Gym"]);
+    expect(data.days[3]!.events.map((e) => e.title)).toEqual(["Astrid: Tur"]);
+  });
+
+  it("Loggboka får egen farge og står i fargeforklaringen; Begge er borte", async () => {
+    const { d } = displayDeps();
+    const colors: Record<string, string> = {};
+    const data = await displayData({
+      ...d,
+      days: 7,
+      calendarIds: ["familie", "loggbok"],
+      logbook: { id: "loggbok", name: "Loggboka", color: "#8e24aa" },
+      listEvents: async (id) => [
+        ev(id === "loggbok" ? "Middag med Thea" : "Sverre: Fotball", { dateTime: "2026-09-29T15:00:00Z" }, { dateTime: "2026-09-29T16:00:00Z" }, "9"),
+      ],
+    });
+    for (const day of data.days) for (const e of day.events) colors[e.title] = e.color;
+    expect(colors["Middag med Thea"]).toBe("#8e24aa");
+    expect(colors["Sverre: Fotball"]).toBe("#3f51b5");
+    expect(data.legend.map((l) => l.name)).toEqual(["Sverre", "Astrid", "Loggboka"]);
+    expect(data.legend.map((l) => l.name)).not.toContain("Begge");
+  });
+
+  it("groupByDay med eget startpunkt flytter pågående hendelser til første viste dag", () => {
+    const days = groupByDay([ev("Høstferie", { date: "2026-09-25" }, { date: "2026-09-30" })], "2026-09-29", 7, TZ, "2026-09-28");
+    expect(days.map((x) => x.events.length)).toEqual([1, 1, 0, 0, 0, 0, 0]);
+  });
+
+  it("siden har lys/mørk-knapp, velger tema før den tegnes og husker valget", () => {
+    expect(DISPLAY_HTML).toContain('id="theme"');
+    expect(DISPLAY_HTML).toContain('data-theme');
+    expect(DISPLAY_HTML).toContain("prefers-color-scheme");
+    expect(DISPLAY_HTML).toContain('localStorage.setItem(THEME_KEY');
+    // temaet settes i <head>, før stilarkene
+    expect(DISPLAY_HTML.indexOf('setAttribute("data-theme"')).toBeLessThan(DISPLAY_HTML.indexOf("<style>"));
+  });
+
+  it("venstre kolonne har bakgrunnsbilde, klokke, vær og strøm; kalenderen er uke-rutenett", () => {
+    const html = DISPLAY_HTML;
+    expect(html).toContain("url(/skjerm/bakgrunn.jpg)");
+    const order = ['id="clock"', 'id="weather"', 'id="power"', 'id="week"'].map((id) => html.indexOf(id));
+    expect(order.every((i) => i > 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(html).not.toContain("Begge");
+  });
+
+  it("bakgrunnsbildet ligger som statisk fil og er med i wrangler.toml", async () => {
+    const { readFileSync } = await import("node:fs");
+    const toml = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+    expect(toml).toMatch(/\[assets\]\s+directory = "\.\/public"/);
+    const jpg = readFileSync(new URL("../public/skjerm/bakgrunn.jpg", import.meta.url));
+    expect([...jpg.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
+    expect(jpg.length).toBeLessThan(600_000);
   });
 });

@@ -20,10 +20,8 @@ import { handleDriveFile, pollDrive } from "./handlers/drive";
 import { escapeHtml } from "./telegram";
 import type { TgUpdate } from "./types";
 import { log } from "./log";
+import { CRON_SUNDAY } from "./schedule";
 
-/** Cron-uttrykkene i wrangler.toml. */
-export const CRON_DRIVE_POLL = "*/5 * * * *";
-export const CRON_SUNDAY = "0 16,17 * * SUN";
 
 export function buildDeps(env: Env): Deps {
   const config = loadConfig(env);
@@ -68,7 +66,9 @@ export function buildDisplayDeps(env: Env): DisplayDeps {
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
-  const days = Number(env.DISPLAY_DAYS);
+  const logbookId = env.LOGBOOK_CALENDAR_ID?.trim() || null;
+  const calendarIds = ids.length ? ids : [config.calendarId];
+  if (logbookId && !calendarIds.includes(logbookId)) calendarIds.push(logbookId);
   const powerArea = parseArea(env.POWER_AREA);
   const busStop = parseStopId(env.BUS_STOP_ID);
   const vat = Number(env.POWER_VAT ?? "0.25");
@@ -77,8 +77,10 @@ export function buildDisplayDeps(env: Env): DisplayDeps {
     config,
     store: new Store(env.STATE),
     listEvents: (calendarId, timeMin, timeMax) => new GoogleCalendar(calendarId, auth).list(timeMin, timeMax),
-    calendarIds: ids.length ? ids : [config.calendarId],
-    days: Number.isInteger(days) && days > 0 && days <= 60 ? days : 14,
+    calendarIds,
+    days: 7,
+    weekMode: env.DISPLAY_WEEK?.trim().toLowerCase() === "rolling" ? "rolling" : "week",
+    logbook: logbookId ? { id: logbookId, name: "Loggboka", color: "#8e24aa" } : undefined,
     weather:
       env.WEATHER_LAT?.trim() && env.WEATHER_LON?.trim()
         ? () => fetchWeather(env.WEATHER_LAT!.trim(), env.WEATHER_LON!.trim(), new Date(), config.timezone, 7)
